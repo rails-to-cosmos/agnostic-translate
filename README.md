@@ -2,17 +2,33 @@
 
 Multi-language translation package for Emacs.
 
-Auto-detects the source language from the input and translates into every
-other language in your configured list. Results appear in an animated
-child-frame popup with easy copy-paste and a persistent history.
+Auto-detects the source language of your text and translates it into every
+language in your configured list at once, using the [`claude`](https://docs.anthropic.com/en/docs/claude-cli)
+CLI as the backend.
+
+Everything lives in one [`table-view`](https://github.com/rails-to-cosmos/table-view)
+buffer, `*agnostic-translate*`: each translation is a row, with a column for
+the detected source language, one column per target language, and an agent
+comment. Rows accumulate for the session.
+
+```
+Translations — model: claude default
+sort: unsorted (^)    +:new  w:copy  RET:copy  o:view  a:+lang  d:-lang  M:model
+
+| Source  | English   | Dutch     | Spanish   | Russian      | Comment      |
+|---------+-----------+-----------+-----------+--------------+--------------|
+| English | Peppa Pig | Peppa Pig | Peppa Pig | Свинка Пеппа | Proper noun. |
+| Dutch   | dog       | hond      | perro     | собака       | Common noun. |
+```
 
 The language list is seeded from your system locale and X11 keyboard
-layouts, managed via a transient menu, and persisted through `customize`.
+layouts, managed from the buffer itself (`a` / `d`), and persisted through
+`customize`.
 
 ## Requirements
 
 - Emacs 28.1+
-- [`transient`](https://github.com/magit/transient) 0.4+
+- [`table-view`](https://github.com/rails-to-cosmos/table-view) on `load-path`
 - The [`claude`](https://docs.anthropic.com/en/docs/claude-cli) CLI on
   `PATH`, authenticated.
 
@@ -25,59 +41,84 @@ Once available on MELPA:
 ```elisp
 (use-package agnostic-translate
   :ensure t
-  :bind ("C-c t" . agnostic-translate-menu))
+  :bind ("C-c t" . agnostic-translate))
 ```
 
 ### Manual
 
-Clone the repo and add it to your `load-path`:
+Clone `agnostic-translate` and its `table-view` dependency, then add both to
+your `load-path`:
 
 ```elisp
+(add-to-list 'load-path "/path/to/table-view")
 (add-to-list 'load-path "/path/to/agnostic-translate")
 (require 'agnostic-translate)
 ```
 
 ## Usage
 
-- `M-x agnostic-translate` — translate the active region, or open an input
-  popup if no region is selected. `C-c C-c` sends, `C-c C-k` closes.
-- `M-x agnostic-translate-menu` — transient menu for translation and
-  language management.
-- `M-x agnostic-translate-show-history` — browse past translations; `RET`
-  copies the line at point.
+`M-x agnostic-translate` opens the session buffer. With an active region it
+translates the region immediately; otherwise it opens a capture buffer for
+you to compose input.
 
-### Popup keys
+Add more translations at any time with `+`, which opens an Org-capture-style
+buffer. Type (multi-line is fine), then `C-c C-c` to translate or `C-c C-k`
+to cancel. A `⏳` placeholder row appears while `claude` runs and fills in
+when it finishes.
 
-| Key       | Action                          |
-|-----------|---------------------------------|
-| `w`       | Copy translation (prompts if multiple) |
-| `n`       | Start a new translation         |
-| `h`       | Show history                    |
-| `q`       | Close the popup                 |
-| `C-c C-c` | Send (in input mode)            |
-| `C-c C-k` | Close                           |
+### Keys in the results buffer
+
+| Key           | Action                                             |
+|---------------|----------------------------------------------------|
+| `+`           | Compose a new translation (capture buffer)         |
+| `w` / `RET`   | Copy the cell at point                             |
+| `o`           | Open the whole row, pretty-printed (`view-mode`)   |
+| `a` / `d`     | Add / remove a language column                     |
+| `M`           | Set the model (shown in the title line)            |
+| `n` / `p`     | Next / previous row                                |
+| `f` / `b`     | Next / previous column                             |
+| `^`           | Sort by the column at point (repeat toggles order) |
+| `/`           | Filter by substring, or narrow to marked rows      |
+| `m` / `u` / `U` | Mark / unmark / unmark all rows                  |
+| `g`           | Revert — clear filter/narrow                        |
+| `q`           | Quit the window                                    |
+
+Navigation, sorting, filtering, and marking come from `table-view`; see its
+README for the full set.
+
+### Capture buffer keys
+
+| Key       | Action        |
+|-----------|---------------|
+| `C-c C-c` | Translate     |
+| `C-c C-k` | Cancel        |
+
+### Commands
+
+| Command                                | Purpose                                   |
+|----------------------------------------|-------------------------------------------|
+| `agnostic-translate`                   | Open the session buffer / translate region |
+| `agnostic-translate-capture`           | Compose input for a new translation       |
+| `agnostic-translate-add-language`      | Add a language column                     |
+| `agnostic-translate-remove-language`   | Remove a language column                  |
+| `agnostic-translate-set-default-model` | Choose the `claude` model                 |
 
 ## Configuration
 
 ```elisp
-;; The languages you work with. Source is auto-detected and skipped.
-;; Defaults are derived from $LANG and `setxkbmap -query` layouts.
+;; The languages you translate into. The source is auto-detected; its own
+;; column shows the original text. Defaults derive from $LANG and
+;; `setxkbmap -query' layouts. Also editable from the buffer with a / d.
 (setq agnostic-translate-languages '("English" "Russian" "German"))
 
-;; Override the claude model (nil = claude's default).
-(setq agnostic-translate-model "claude-sonnet-4-5")
-
-;; Popup geometry and animation.
-(setq agnostic-translate-frame-size '(80 . 20))
-(setq agnostic-translate-bubble-steps 8)
-(setq agnostic-translate-bubble-interval 0.018)
+;; The claude model (nil = claude's default). Set it from the buffer with M.
+(setq agnostic-translate-model "claude-sonnet-4-6")
 ```
 
-Faces `agnostic-translate-frame-face`,
-`agnostic-translate-frame-border-face`, `agnostic-translate-header-face`,
-`agnostic-translate-source-face`, `agnostic-translate-result-face`,
-`agnostic-translate-thinking-face`, and `agnostic-translate-lang-face` are
-all customizable via `M-x customize-group RET agnostic-translate RET`.
+`agnostic-translate-model-choices` lists the models offered by `M`, and
+`agnostic-translate-all-languages` the languages offered by `a`. The face
+`agnostic-translate-header-face` styles the capture header line. All are
+customizable via `M-x customize-group RET agnostic-translate RET`.
 
 ## Development
 
@@ -87,7 +128,8 @@ make compile  # byte-compile with warnings as errors
 make          # both (mirrors CI)
 ```
 
-CI runs against Emacs 28.1, 29.4, and snapshot.
+Byte-compiling needs `table-view` on `load-path` (e.g.
+`make compile EMACS='emacs -L /path/to/table-view'`).
 
 ## License
 
