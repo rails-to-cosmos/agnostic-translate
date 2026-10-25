@@ -35,3 +35,6 @@ compile: clean
 
 clean:
 	rm -f *.elc
+
+ELPA_TOOLS ?= $(abspath ../elpa)
+-include $(ELPA_TOOLS)/package.mk
