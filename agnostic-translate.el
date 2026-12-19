@@ -3,7 +3,7 @@
 ;; Copyright (c) 2026 Dmitry Akatov
 ;; Author: Dmitry Akatov <dmitry.akatov@protonmail.com>
 ;; URL: https://github.com/rails-to-cosmos/agnostic-translate
-;; Package-Version: 0.1.0
+;; Package-Version: 0.1.0.0.20261219.0
 ;; Package-Requires: ((emacs "28.1") (table-view "0.1"))
 ;; Keywords: convenience, i18n
 
@@ -54,7 +54,7 @@
 (defun agnostic-translate--detect-languages ()
   "Derive a language list from system locale and X11 keyboard layouts."
   (let (codes)
-    (when-let ((lang (or (getenv "LANG") (getenv "LC_ALL") (getenv "LANGUAGE"))))
+    (when-let* ((lang (or (getenv "LANG") (getenv "LC_ALL") (getenv "LANGUAGE"))))
       (when (string-match "\\`\\([a-z][a-z]\\)" lang)
         (cl-pushnew (match-string 1 lang) codes :test #'string=)))
     (with-temp-buffer
